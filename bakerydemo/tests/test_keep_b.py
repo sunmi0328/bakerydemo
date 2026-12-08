@@ -13,7 +13,10 @@ from django.core.files.base import ContentFile
 from django.template.loader import render_to_string
 from wagtail.contrib.forms.models import FormSubmission
 from wagtail.contrib.redirects.models import Redirect
-from wagtail.core.models import Page
+try:
+    from wagtail.models import Page
+except ImportError:  # 옛 판(Wagtail 5 미만)
+    from wagtail.core.models import Page
 from wagtail.documents.models import Document
 
 try:

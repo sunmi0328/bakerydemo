@@ -11,7 +11,10 @@ from unittest import mock
 from bs4 import BeautifulSoup
 from django.template import Context, Template
 from django.test import SimpleTestCase
-from wagtail.core.models import Page
+try:
+    from wagtail.models import Page
+except ImportError:  # 옛 판(Wagtail 5 미만)
+    from wagtail.core.models import Page
 from wagtail.images.models import Image
 
 from . import expected

@@ -30,8 +30,8 @@ ALLOWED_HOSTS = os.getenv('DJANGO_ALLOWED_HOSTS', '*').split(';')
 
 EMAIL_BACKEND = 'django.core.mail.backends.console.EmailBackend'
 
-# BASE_URL required for notification emails
-BASE_URL = 'http://localhost:8000'
+# WAGTAILADMIN_BASE_URL required for notification emails
+WAGTAILADMIN_BASE_URL = 'http://localhost:8000'
 
 db_from_env = dj_database_url.config(conn_max_age=500)
 DATABASES['default'].update(db_from_env)
@@ -48,48 +48,34 @@ CACHES = {'default': django_cache_url.config()}
 ELASTICSEARCH_ENDPOINT = os.getenv('ELASTICSEARCH_ENDPOINT', '')
 
 if ELASTICSEARCH_ENDPOINT:
-    from elasticsearch import RequestsHttpConnection
+    # elasticsearch5 백엔드는 Wagtail 6.0에서 삭제됐다. 8.1은 Elasticsearch 7 · 8 · 9와 OpenSearch 2 · 3을 지원한다.
+    # 여기서는 Elasticsearch 8을 쓴다(클라이언트 requirements/production.txt: elasticsearch>=8,<9).
+    # Elasticsearch 8 클라이언트에서는 hosts의 use_ssl · verify_certs · http_auth가 무효라서
+    # scheme과 OPTIONS로 옮겼다. AWS 요청 서명(aws-requests-auth)은 이 클라이언트와 맞지 않아 뺐다.
+    # AWS의 관리형 검색 서비스를 쓴다면 opensearch 백엔드와 opensearch-py로 따로 정해야 한다.
     WAGTAILSEARCH_BACKENDS = {
         'default': {
-            'BACKEND': 'wagtail.search.backends.elasticsearch5',
+            'BACKEND': 'wagtail.search.backends.elasticsearch8',
             'HOSTS': [{
                 'host': ELASTICSEARCH_ENDPOINT,
                 'port': int(os.getenv('ELASTICSEARCH_PORT', '9200')),
-                'use_ssl': os.getenv('ELASTICSEARCH_USE_SSL', 'off') == 'on',
-                'verify_certs': os.getenv('ELASTICSEARCH_VERIFY_CERTS', 'off') == 'on',
+                'scheme': 'https' if os.getenv('ELASTICSEARCH_USE_SSL', 'off') == 'on' else 'http',
             }],
             'OPTIONS': {
-                'connection_class': RequestsHttpConnection,
+                'verify_certs': os.getenv('ELASTICSEARCH_VERIFY_CERTS', 'off') == 'on',
             },
         }
     }
-
-    if AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY:
-        from aws_requests_auth.aws_auth import AWSRequestsAuth
-        WAGTAILSEARCH_BACKENDS['default']['HOSTS'][0]['http_auth'] = AWSRequestsAuth(
-            aws_access_key=AWS_ACCESS_KEY_ID,
-            aws_secret_access_key=AWS_SECRET_ACCESS_KEY,
-            aws_token=os.getenv('AWS_SESSION_TOKEN', ''),
-            aws_host=ELASTICSEARCH_ENDPOINT,
-            aws_region=AWS_REGION,
-            aws_service='es',
-        )
-    elif AWS_REGION:
-        # No API keys in the environ, so attempt to discover them with Boto instead, per:
-        # https://boto3.amazonaws.com/v1/documentation/api/latest/guide/configuration.html#configuring-credentials
-        # This may be useful if your credentials are obtained via EC2 instance meta data.
-        from aws_requests_auth.boto_utils import BotoAWSRequestsAuth
-        WAGTAILSEARCH_BACKENDS['default']['HOSTS'][0]['http_auth'] = BotoAWSRequestsAuth(
-            aws_host=ELASTICSEARCH_ENDPOINT,
-            aws_region=AWS_REGION,
-            aws_service='es',
-        )
 
 # Simplified static file serving.
 # https://warehouse.python.org/project/whitenoise/
 
 MIDDLEWARE.append('whitenoise.middleware.WhiteNoiseMiddleware')
-STATICFILES_STORAGE = 'whitenoise.storage.CompressedManifestStaticFilesStorage'
+# Django 5.1에서 STATICFILES_STORAGE와 DEFAULT_FILE_STORAGE가 삭제됐다(오류 없이 무시됨). STORAGES를 쓴다.
+STORAGES = {
+    'default': {'BACKEND': 'django.core.files.storage.FileSystemStorage'},
+    'staticfiles': {'BACKEND': 'whitenoise.storage.CompressedManifestStaticFilesStorage'},
+}
 
 if 'AWS_STORAGE_BUCKET_NAME' in os.environ:
     AWS_STORAGE_BUCKET_NAME = os.getenv('AWS_STORAGE_BUCKET_NAME')
@@ -98,7 +84,7 @@ if 'AWS_STORAGE_BUCKET_NAME' in os.environ:
 
     INSTALLED_APPS.append('storages')
     MEDIA_URL = "https://%s/" % AWS_S3_CUSTOM_DOMAIN
-    DEFAULT_FILE_STORAGE = 'storages.backends.s3boto3.S3Boto3Storage'
+    STORAGES['default'] = {'BACKEND': 'storages.backends.s3boto3.S3Boto3Storage'}
 
 if 'GS_BUCKET_NAME' in os.environ:
     GS_BUCKET_NAME = os.getenv('GS_BUCKET_NAME')
@@ -107,7 +93,7 @@ if 'GS_BUCKET_NAME' in os.environ:
     GS_AUTO_CREATE_BUCKET = True
 
     INSTALLED_APPS.append('storages')
-    DEFAULT_FILE_STORAGE = 'storages.backends.gcloud.GoogleCloudStorage'
+    STORAGES['default'] = {'BACKEND': 'storages.backends.gcloud.GoogleCloudStorage'}
 
 LOGGING = {
     'version': 1,

@@ -20,10 +20,14 @@ SNAPSHOTS = Path(__file__).parent / 'snapshots'
 
 def load_demo_data():
     """`load_initial_data`와 같은 순서: 설치 때 생기는 기본 사이트와 페이지를 지우고 예제 데이터를 올린다."""
-    from wagtail.core.models import Page, Site
+    try:
+        from wagtail.models import Page, Site
+    except ImportError:  # 옛 판(Wagtail 5 미만)
+        from wagtail.core.models import Page, Site
     Site.objects.filter(hostname='localhost').delete()
     Page.objects.filter(title='Welcome to your new Wagtail site!').delete()
     call_command('loaddata', 'bakerydemo.json', verbosity=0)
+    call_command('update_index', verbosity=0)   # load_initial_data와 같게. 8.1은 픽스처 저장을 색인하지 않는다.
     cache.clear()
 
 
