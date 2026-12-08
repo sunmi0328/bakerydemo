@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
+import importlib.util
 import os
 
 # Build paths inside the project like this: os.path.join(PROJECT_DIR, ...)
@@ -54,15 +55,13 @@ INSTALLED_APPS = [
     'wagtail.admin',
     'wagtail.api.v2',
     'wagtail.locales',
-    'wagtail.contrib.modeladmin',
     'wagtail.contrib.routable_page',
     'wagtail.contrib.simple_translation',
-    'wagtail.core',
+    'wagtail',
 
     'rest_framework',
     'modelcluster',
     'taggit',
-    'wagtailfontawesome',
     'debug_toolbar',
 
     'django.contrib.admin',
@@ -164,6 +163,11 @@ STATICFILES_FINDERS = [
 
 STATICFILES_DIRS = [
     os.path.join(PROJECT_DIR, 'static'),
+    # wagtailfontawesome은 앱으로 올릴 수 없다(pkg_resources와 wagtail.core를 임포트함).
+    # 공개 화면의 아이콘 CSS(fa-home 등)만 필요해서, 패키지의 정적 파일 폴더만 쓴다.
+    ('wagtailfontawesome', os.path.join(
+        os.path.dirname(importlib.util.find_spec('wagtailfontawesome').origin),
+        'static', 'wagtailfontawesome')),
 ]
 
 STATIC_ROOT = os.path.join(PROJECT_DIR, 'collect_static')
